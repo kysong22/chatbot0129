@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>뉴스 검색 챗봇</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --paper: #fff5f8;
+      --paper-dark: #ffe8f0;
+      --ink: #3d2d38;
+      --ink-muted: #7d6b78;
+      --border: #f0c8d4;
+      --accent: #e891a8;
+      --accent-hover: #d97a94;
+      --mint: #b8e8d4;
+      --lavender: #d4c8f0;
+      --headline: #4a3542;
+    }
+    body {
+      font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      background: linear-gradient(160deg, #fff5f8 0%, #ffe8f0 25%, #f0e8ff 50%, #e8f5f0 75%, #fff0f5 100%);
+      background-attachment: fixed;
+      color: var(--ink);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 1.5rem;
+      position: relative;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-image:
+        radial-gradient(circle at 20% 30%, rgba(232,145,168,0.15) 0%, transparent 40%),
+        radial-gradient(circle at 80% 70%, rgba(184,232,212,0.2) 0%, transparent 40%),
+        radial-gradient(circle at 50% 50%, rgba(212,200,240,0.12) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::after {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-image: url("images/hachuping.png");
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      opacity: 0.25;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body > * { position: relative; z-index: 1; }
+    .container { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 1.5rem; }
+    header {
+      text-align: center;
+      padding: 1rem 0;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 0.25rem;
+    }
+    h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: var(--headline);
+      letter-spacing: 0.02em;
+    }
+    .subtitle { font-size: 0.8125rem; color: var(--ink-muted); margin-top: 0.35rem; }
+    .chat-area {
+      background: rgba(255,255,255,0.75);
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 4px 20px rgba(232,145,168,0.2);
+      min-height: 420px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .messages { flex: 1; overflow-y: auto; padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+    .message { display: flex; gap: 0.75rem; align-items: flex-start; animation: fadeIn 0.3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .message.user { flex-direction: row-reverse; }
+    .avatar {
+      width: 36px; height: 36px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1rem;
+      border: 2px solid var(--border);
+    }
+    .message.bot .avatar { background: linear-gradient(135deg, var(--mint), var(--lavender)); color: var(--headline); }
+    .message.user .avatar { background: linear-gradient(135deg, var(--accent), #f0c8d4); color: #fff; }
+    .bubble { max-width: 85%; padding: 0.875rem 1rem; border-radius: 16px; font-size: 0.9375rem; line-height: 1.6; }
+    .message.bot .bubble {
+      background: rgba(255,255,255,0.9);
+      border: 2px solid var(--border);
+      border-left: 4px solid var(--accent);
+    }
+    .message.user .bubble { background: linear-gradient(135deg, var(--accent), #f0c8d4); color: #fff; border: 2px solid rgba(255,255,255,0.5); }
+    .bubble .keyword { font-weight: 700; color: var(--accent-hover); }
+    .message.user .bubble .keyword { color: rgba(255,255,255,0.95); }
+    .news-list { margin-top: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
+    .news-card {
+      background: rgba(255,255,255,0.8);
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 0.75rem 1rem;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .news-card:hover { background: #fff; box-shadow: 0 4px 12px rgba(232,145,168,0.25); }
+    .news-card a { color: var(--ink); text-decoration: none; display: block; }
+    .news-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 0.35rem;
+      color: var(--headline);
+      border-bottom: 1px dotted var(--border);
+      padding-bottom: 0.25rem;
+    }
+    .news-oneline { font-size: 0.8125rem; color: var(--accent); font-weight: 600; margin-bottom: 0.25rem; line-height: 1.4; }
+    .news-summary { font-size: 0.8125rem; color: var(--ink-muted); line-height: 1.5; }
+    .news-meta { font-size: 0.7rem; color: var(--ink-muted); margin-top: 0.5rem; display: flex; gap: 0.75rem; opacity: 0.85; }
+    .input-row {
+      display: flex;
+      gap: 0.5rem;
+      padding: 1rem;
+      border-bottom: 2px solid var(--border);
+      background: linear-gradient(180deg, var(--paper-dark) 0%, rgba(255,255,255,0.9) 100%);
+      flex-shrink: 0;
+      border-radius: 0 0 18px 18px;
+    }
+    .input-row input {
+      flex: 1;
+      padding: 0.75rem 1rem;
+      border: 2px solid var(--border);
+      border-radius: 20px;
+      background: #fff;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 0.9375rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .input-row input::placeholder { color: var(--ink-muted); opacity: 0.8; }
+    .input-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(232,145,168,0.2); }
+    .input-row button {
+      padding: 0.75rem 1.25rem;
+      border: 2px solid var(--accent);
+      border-radius: 20px;
+      background: linear-gradient(135deg, var(--accent), #f0c8d4);
+      color: #fff;
+      font-family: inherit;
+      font-weight: 700;
+      font-size: 0.9375rem;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.2s;
+    }
+    .input-row button:hover { background: linear-gradient(135deg, var(--accent-hover), #e8b8c8); transform: scale(1.02); }
+    .input-row button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .loading { display: flex; align-items: center; gap: 0.5rem; color: var(--ink-muted); font-size: 0.875rem; }
+    .loading-dots span { animation: blink 1.4s infinite both; }
+    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+    .welcome { text-align: center; padding: 2rem 1rem; color: var(--ink-muted); font-size: 0.9375rem; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>뉴스 검색 챗봇</h1>
+      <p class="subtitle">키워드로 뉴스를 검색한 뒤, 수집된 뉴스에 대해 질문할 수 있습니다.</p>
+    </header>
+    <div class="chat-area">
+      <div class="input-row">
+        <input type="text" id="keyword" placeholder="키워드 검색 / 뉴스 질문 (1번 뉴스, 전체 요약) / 제미나이에게 질문" autocomplete="off" />
+        <button type="button" id="send">검색</button>
+      </div>
+      <div class="messages" id="messages">
+        <div class="welcome" id="welcome">검색할 키워드를 입력해 보세요. 예: 인공지능, 주식, 날씨</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var CORS_PROXY = "https://api.allorigins.win/raw?url=";
+      var RSS_BASE = "https://news.google.com/rss/search?q=";
+      var RSS_TAIL = "&hl=ko&gl=KR&ceid=KR:ko";
+      var API_BASE = (window.location.origin && window.location.origin.indexOf("http") === 0) ? window.location.origin : "http://127.0.0.1:8000";
+      var messagesEl = document.getElementById("messages");
+      var welcomeEl = document.getElementById("welcome");
+      var keywordInput = document.getElementById("keyword");
+      var sendBtn = document.getElementById("send");
+      var currentNews = [];
+
+      function hideWelcome() { if (welcomeEl) welcomeEl.style.display = "none"; }
+
+      function parseQuestion(text) {
+        if (!text || typeof text !== "string") return null;
+        var t = text.trim().replace(/\s+/g, " ");
+        if (!t) return null;
+        var numMatch = t.match(/(\d+)\s*번/);
+        if (numMatch) return { type: "n번", index: parseInt(numMatch[1], 10) - 1 };
+        if (/첫\s*번째|첫\s*번째\s*뉴스/i.test(t)) return { type: "n번", index: 0 };
+        if (/두\s*번째/i.test(t)) return { type: "n번", index: 1 };
+        if (/세\s*번째|3\s*번째/i.test(t)) return { type: "n번", index: 2 };
+        if (/네\s*번째|4\s*번째/i.test(t)) return { type: "n번", index: 3 };
+        if (/다섯\s*번째|5\s*번째/i.test(t)) return { type: "n번", index: 4 };
+        if (/마지막/i.test(t)) return { type: "n번", index: -1 };
+        if (/요약|한\s*줄\s*요약|전체\s*요약/i.test(t)) return { type: "요약" };
+        if (/제목\s*만|제목\s*보여|제목\s*만\s*보여/i.test(t)) return { type: "제목" };
+        if (/몇\s*건|몇\s*개|몇건|몇개/i.test(t)) return { type: "몇건" };
+        return null;
+      }
+
+      function answerFromNews(q, news) {
+        if (!news || !news.length) return "수집된 뉴스가 없습니다. 먼저 키워드로 검색해 주세요.";
+        if (q.type === "n번") {
+          var idx = q.index === -1 ? news.length - 1 : q.index;
+          if (idx < 0 || idx >= news.length) return "해당 번호의 뉴스가 없습니다. (1~" + news.length + "번)";
+          var n = news[idx];
+          var oneLine = makeOneLineSummary(n.summary);
+          var dateKo = formatDateKorean(n.published);
+          return "<div class=\"news-card\"><a href=\"" + escapeHtml(n.link) + "\" target=\"_blank\" rel=\"noopener noreferrer\"><div class=\"news-title\">" + (idx + 1) + ". " + escapeHtml(n.title) + "</div><div class=\"news-oneline\">요약: " + escapeHtml(oneLine) + "</div><div class=\"news-summary\">" + escapeHtml(n.summary) + "</div><div class=\"news-meta\">" + (n.source ? "<span>" + escapeHtml(n.source) + "</span>" : "") + (dateKo ? "<span>" + escapeHtml(dateKo) + "</span>" : "") + "</div></a></div>";
+        }
+        if (q.type === "요약") {
+          var list = news.map(function (n, i) {
+            var oneLine = makeOneLineSummary(n.summary);
+            return (i + 1) + ". " + escapeHtml(n.title) + "<br /><span class=\"news-oneline\">" + escapeHtml(oneLine) + "</span>";
+          }).join("<br /><br />");
+          return "수집된 뉴스 전체 요약입니다.<br /><br />" + list;
+        }
+        if (q.type === "제목") {
+          var titles = news.map(function (n, i) { return (i + 1) + ". " + escapeHtml(n.title); }).join("<br />");
+          return "제목만 보여드립니다.<br /><br />" + titles;
+        }
+        if (q.type === "몇건") return "지금 수집된 뉴스는 <strong>" + news.length + "건</strong>입니다.";
+        return "";
+      }
+
+      function escapeHtml(s) {
+        var div = document.createElement("div");
+        div.textContent = s == null ? "" : s;
+        return div.innerHTML;
+      }
+
+      function stripHtml(html) {
+        if (!html) return "";
+        var div = document.createElement("div");
+        div.innerHTML = html;
+        return (div.textContent || div.innerText || "").replace(/\s+/g, " ").trim();
+      }
+
+      function parseSource(title) {
+        if (!title || title.indexOf(" - ") === -1) return "";
+        var parts = title.split(" - ");
+        return parts[parts.length - 1].trim();
+      }
+
+      function addMessage(role, content, isHtml) {
+        hideWelcome();
+        var msg = document.createElement("div");
+        msg.className = "message " + role;
+        var avatar = role === "user" ? "&#128100;" : "&#128240;";
+        msg.innerHTML = "<div class=\"avatar\">" + avatar + "</div><div class=\"bubble\"></div>";
+        var bubble = msg.querySelector(".bubble");
+        if (isHtml) bubble.innerHTML = content; else bubble.textContent = content;
+        messagesEl.appendChild(msg);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function addLoading() {
+        hideWelcome();
+        var msg = document.createElement("div");
+        msg.className = "message bot";
+        msg.id = "loading-msg";
+        msg.innerHTML = "<div class=\"avatar\">&#128240;</div><div class=\"bubble\"><div class=\"loading\"><span class=\"loading-dots\"><span>.</span><span>.</span><span>.</span></span> 구글 뉴스 검색 중</div></div>";
+        messagesEl.appendChild(msg);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function removeLoading() {
+        var el = document.getElementById("loading-msg");
+        if (el) el.remove();
+      }
+
+      function clearPreviousMessages() {
+        var children = messagesEl.children;
+        var toRemove = [];
+        for (var i = 0; i < children.length; i++) {
+          var el = children[i];
+          if (el.classList && (el.classList.contains("message") || el.id === "loading-msg")) toRemove.push(el);
+        }
+        toRemove.forEach(function (el) { el.remove(); });
+      }
+
+      function makeOneLineSummary(text) {
+        if (!text || typeof text !== "string") return "";
+        text = text.trim();
+        if (!text) return "";
+        var match = text.match(/^[^.!?]*[.!?]/);
+        if (match) return match[0].trim();
+        if (text.length <= 80) return text;
+        return text.slice(0, 80).trim() + "…";
+      }
+
+      var dayNamesKo = ["일", "월", "화", "수", "목", "금", "토"];
+      function formatDateKorean(dateStr) {
+        if (!dateStr || typeof dateStr !== "string") return "";
+        var d = new Date(dateStr.trim());
+        if (isNaN(d.getTime())) return "";
+        var y = d.getFullYear();
+        var m = d.getMonth() + 1;
+        var day = d.getDate();
+        var dayName = dayNamesKo[d.getDay()];
+        return y + "년 " + m + "월 " + day + "일 (" + dayName + ")";
+      }
+
+      function formatNewsList(news) {
+        return news.map(function (n, i) {
+          var dateKo = formatDateKorean(n.published);
+          var oneLine = makeOneLineSummary(n.summary);
+          return "<div class=\"news-card\"><a href=\"" + escapeHtml(n.link) + "\" target=\"_blank\" rel=\"noopener noreferrer\"><div class=\"news-title\">" + (i + 1) + ". " + escapeHtml(n.title) + "</div><div class=\"news-oneline\">요약: " + escapeHtml(oneLine) + "</div><div class=\"news-summary\">" + escapeHtml(n.summary) + "</div><div class=\"news-meta\">" + (n.source ? "<span>" + escapeHtml(n.source) + "</span>" : "") + (dateKo ? "<span>" + escapeHtml(dateKo) + "</span>" : "") + "</div></a></div>";
+        }).join("");
+      }
+
+      function parseDateMs(dateStr) {
+        if (!dateStr || typeof dateStr !== "string") return 0;
+        dateStr = dateStr.trim();
+        if (!dateStr) return 0;
+        var ms = new Date(dateStr).getTime();
+        return isNaN(ms) ? 0 : ms;
+      }
+
+      function getItemDateMs(item) {
+        var pubEl = item.querySelector("pubDate");
+        var updatedEl = item.querySelector("updated");
+        var dateStr = (pubEl && pubEl.textContent) || (updatedEl && updatedEl.textContent) || "";
+        return parseDateMs(dateStr);
+      }
+
+      function fetchNews(keyword, maxResults) {
+        maxResults = maxResults || 10;
+        var url = CORS_PROXY + encodeURIComponent(RSS_BASE + encodeURIComponent(keyword) + RSS_TAIL);
+        return fetch(url)
+          .then(function (res) { return res.text(); })
+          .then(function (xmlText) {
+            var parser = new DOMParser();
+            var doc = parser.parseFromString(xmlText, "text/xml");
+            var items = doc.querySelectorAll("channel > item");
+            var list = [];
+            for (var i = 0; i < items.length; i++) {
+              var item = items[i];
+              var titleEl = item.querySelector("title");
+              var linkEl = item.querySelector("link");
+              var pubEl = item.querySelector("pubDate");
+              var descEl = item.querySelector("description");
+              var title = titleEl ? stripHtml(titleEl.textContent) : "";
+              var source = parseSource(title);
+              if (source && title.lastIndexOf(" - " + source) === title.length - source.length - 3) {
+                title = title.slice(0, title.length - source.length - 3).trim();
+              }
+              var summary = descEl ? stripHtml(descEl.textContent) : title;
+              if (summary.length > 500) summary = summary.slice(0, 500);
+              var pubDate = (pubEl && pubEl.textContent) ? pubEl.textContent.trim() : "";
+              var dateMs = getItemDateMs(item);
+              list.push({ title: title, link: linkEl ? linkEl.textContent : "", published: pubDate, summary: summary, source: source, dateMs: dateMs });
+            }
+            list.sort(function (a, b) { return (b.dateMs || 0) - (a.dateMs || 0); });
+            return list.slice(0, maxResults);
+          });
+      }
+
+      function onSubmit() {
+        var text = keywordInput.value.trim();
+        if (!text) return;
+        var q = currentNews.length > 0 ? parseQuestion(text) : null;
+        if (q) {
+          addMessage("user", text, false);
+          keywordInput.value = "";
+          var answer = answerFromNews(q, currentNews);
+          addMessage("bot", answer, true);
+          return;
+        }
+        if (currentNews.length > 0) {
+          addMessage("user", text, false);
+          keywordInput.value = "";
+          addLoading();
+          var newsForApi = currentNews.map(function (n) {
+            return { title: n.title, link: n.link, published: n.published, summary: n.summary, source: n.source };
+          });
+          fetch(API_BASE + "/api/gemini/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: text, news: newsForApi }),
+          })
+            .then(function (res) {
+              removeLoading();
+              if (!res.ok) return res.json().then(function (err) { throw new Error(err.detail || res.status); });
+              return res.json();
+            })
+            .then(function (data) {
+              var reply = (data.reply || "").replace(/\n/g, "<br />");
+              addMessage("bot", reply, true);
+            })
+            .catch(function (err) {
+              removeLoading();
+              addMessage("bot", "Gemini에 연결할 수 없습니다. 서버(Vercel) 환경 변수에 API 키가 설정되어 있는지 확인해 주세요.", false);
+            });
+          return;
+        }
+        clearPreviousMessages();
+        currentNews = [];
+        addMessage("user", "\"" + text + "\" 관련 뉴스 검색", false);
+        keywordInput.value = "";
+        addLoading();
+        fetchNews(text, 10)
+          .then(function (news) {
+            removeLoading();
+            currentNews = news;
+            if (!news.length) {
+              addMessage("bot", "\"" + escapeHtml(text) + "\"에 대한 뉴스를 찾지 못했습니다.", false);
+              return;
+            }
+            var html = "<span class=\"keyword\">\"" + escapeHtml(text) + "\"</span> 관련 뉴스 " + news.length + "건 요약입니다. 아래에서 수집된 뉴스에 대해 질문하거나, 제미나이(Gemini)에게 자유롭게 물어보세요.<br /><div class=\"news-list\">" + formatNewsList(news) + "</div>";
+            addMessage("bot", html, true);
+          })
+          .catch(function (err) {
+            removeLoading();
+            addMessage("bot", "검색 중 오류가 발생했습니다. (CORS 프록시 제한 또는 네트워크 확인)", false);
+          });
+      }
+
+      sendBtn.addEventListener("click", onSubmit);
+      keywordInput.addEventListener("keydown", function (e) { if (e.key === "Enter") onSubmit(); });
+    })();
+  </script>
+</body>
+</html>

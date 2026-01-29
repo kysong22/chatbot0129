@@ -1,0 +1,11 @@
+# Render.com 웹 배포 설정
+# https://render.com - GitHub 저장소 연결 후 자동 배포
+# 제미나이(Gemini) 사용 시: Dashboard > Environment 에서 GOOGLE_API_KEY 추가
+services:
+  - type: web
+    name: news-chatbot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PORT
+        value: 8000
